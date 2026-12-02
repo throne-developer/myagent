@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>钉耙 · 任务执行台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+<meta name="description" content="一个跑在手机上的任务执行 agent：说个任务，它拆步骤、调工具、办掉。" />
+<meta name="theme-color" content="#FBFAF7" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)" />
+
+<!-- iOS 独立运行 -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="钉耙" />
+<meta name="format-detection" content="telephone=no" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="icon" type="image/png" href="icons/icon-192.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-mark" src="icons/icon-192.png" alt="" />
+      <div class="brand-text">
+        <h1>钉耙</h1>
+        <p id="statusLine">任务执行台</p>
+      </div>
+    </div>
+    <button id="btnNew" class="ghost-btn" type="button" title="新任务">新任务</button>
+  </header>
+
+  <main id="view-tasks" class="view is-active" aria-live="polite">
+    <section id="empty" class="empty">
+      <div class="empty-paw">🐾</div>
+      <h2>说个任务，我来拆</h2>
+      <p>我会把任务拆成可执行的步骤，一步步调用工具办完，再把结果给你。</p>
+      <div class="chips" id="chips">
+        <button class="chip" data-task="帮我算一下 (1280 + 340) * 0.85 等于多少">算个数</button>
+        <button class="chip" data-task="加个待办：下午三点给客户回电话">加待办</button>
+        <button class="chip" data-task="记个笔记：钉耙的 API Key 在设置里配置">记笔记</button>
+        <button class="chip" data-task="现在几点了？今天几号">问时间</button>
+      </div>
+    </section>
+    <div id="stream" class="stream"></div>
+  </main>
+
+  <main id="view-log" class="view">
+    <div id="logList" class="log-list"></div>
+  </main>
+
+  <main id="view-settings" class="view">
+    <form id="settingsForm" class="settings" autocomplete="off">
+      <div class="field">
+        <label for="provider">接入方式</label>
+        <select id="provider" name="provider">
+          <option value="openai">直连 OpenAI 兼容接口（自带 Key）</option>
+          <option value="proxy">自建后端代理（预留）</option>
+        </select>
+        <p class="hint" id="providerHint">Key 只存在这台手机的浏览器里，不会上传。</p>
+      </div>
+
+      <div class="field" data-when="openai">
+        <label for="baseUrl">Base URL</label>
+        <input id="baseUrl" name="baseUrl" type="url" inputmode="url" placeholder="https://api.deepseek.com/v1" />
+      </div>
+
+      <div class="field" data-when="openai">
+        <label for="apiKey">API Key</label>
+        <input id="apiKey" name="apiKey" type="password" inputmode="text" placeholder="sk-..." />
+      </div>
+
+      <div class="field">
+        <label for="model">模型</label>
+        <input id="model" name="model" type="text" placeholder="deepseek-chat" />
+      </div>
+
+      <div class="field" data-when="proxy">
+        <label for="proxyUrl">代理地址</label>
+        <input id="proxyUrl" name="proxyUrl" type="text" placeholder="/api/chat" />
+        <p class="hint">后端需实现 POST，接收 {model, messages}，返回 {content}。</p>
+      </div>
+
+      <div class="field">
+        <label class="switch-row">
+          <span>允许联网工具</span>
+          <input id="allowWebTools" name="allowWebTools" type="checkbox" />
+          <i class="switch"></i>
+        </label>
+        <p class="hint">开启后 agent 可调用 web.search，需要后端支持；未配置时会明确报错。</p>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="primary-btn">保存设置</button>
+        <button type="button" id="btnTest" class="ghost-btn">测试连接</button>
+      </div>
+
+      <hr />
+
+      <div class="field">
+        <label>数据</label>
+        <p class="hint" id="dataStat">—</p>
+        <div class="actions">
+          <button type="button" id="btnExport" class="ghost-btn">导出 JSON</button>
+          <button type="button" id="btnWipe" class="danger-btn">清空全部数据</button>
+        </div>
+      </div>
+
+      <p class="footnote">钉耙 v1.0 · 本地优先，数据留在设备上</p>
+    </form>
+  </main>
+
+  <form id="composer" class="composer" autocomplete="off">
+    <textarea id="input" rows="1" placeholder="说个任务，我来拆步骤" enterkeyhint="send"></textarea>
+    <button id="send" class="send-btn" type="submit" aria-label="执行">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M12 5l-6 6M12 5l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </form>
+
+  <nav class="tabbar" role="tablist">
+    <button class="tab is-active" data-tab="tasks" role="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>任务</span>
+    </button>
+    <button class="tab" data-tab="log" role="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-2 2-2-2-2 2-3-2V6a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>记录</span>
+    </button>
+    <button class="tab" data-tab="settings" role="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v2m0 14v2M4.2 7.5l1.7 1m12.2 7l1.7 1M4.2 16.5l1.7-1m12.2-7l1.7-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>
